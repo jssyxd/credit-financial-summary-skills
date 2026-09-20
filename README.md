@@ -14,7 +14,7 @@
 
 - [一、为什么需要这套技能](#一为什么需要这套技能)
 - [二、仓库结构](#二仓库结构)
-- [三、五个 Skill 总览、分工与业务品种明确区隔](#三五个-skill-总览分工与业务品种明确区隔)
+- [三、六个 Skill 总览、分工与业务品种明确区隔](#三六个-skill-总览分工与业务品种明确区隔)
 - [四、端到端工作流（含 Mermaid 流程图）](#四端到端工作流含-mermaid-流程图)
 - [五、安装与使用](#五安装与使用)
   - [5.1 安装为 Claude Code Skills](#51-安装为-claude-code-skills)
@@ -41,7 +41,7 @@
 
 银行对公授信调查中，“近三年及近期财务数据简表”几乎是每一户授信申报的标配底稿，由**审计报告/财务报表**人工摘数制作。实际工作中大量审计报告是**扫描件（无文字层）**、版本体例各不相同（新准则 vs 银行简式会企表）、且常常需要**合并口径 + 本部单体口径**各做一套。人工摘数慢且错位高发（实战中不同人/不同 AI 做出的版本在“应付票据/应付账款/预收账款”等科目整行错位）。
 
-本仓库把「一次跑通的正确做法」沉淀为 5 个可组合的专业 Skill：
+本仓库把「一次跑通的正确做法」沉淀为 6 个可组合的专业信贷风控 Skill：
 
 1. 不管 PDF 是文本层还是纯扫描，都能稳定地把**三张报表全行项目**提成 JSON；
 2. 用**报表自身恒等式 + 跨年连续性 + 文本锚点**做三重校验，把 OCR 误差压到可交付水平；
@@ -79,18 +79,27 @@ credit-financial-summary-skills/
     │       ├── indicator_table.py   # 指标表 xlsx（含全部口径注）
     │       ├── analysis_docx.py     # 仿宋排版 docx 骨架生成
     │       └── anti_hallucination.md# 反幻觉互查清单模板
-    └── herdr-parallel-ocr-team/
-        ├── SKILL.md                 # Skill 4：herdr 多 agent 并行 OCR 协作
+    ├── herdr-parallel-ocr-team/
+    │   ├── SKILL.md                 # Skill 4：herdr 多 agent 并行 OCR 协作
+    │   └── scripts/
+    │       ├── grid_and_start.md    # pane 网格 + agent 启动命令速查（带真实示例）
+    │       └── sample_prompts.md    # 每个 pane agent 的任务 prompt 模板
+    ├── write-micro-credit-report/
+    │   ├── SKILL.md                 # 普惠金融/小微授信调查报告全套自动编制
+    │   ├── WORKFLOW.md              # 小微调查报告标准编制规范
+    │   └── scripts/
+    └── analyze-bank-statements/
+        ├── SKILL.md                 # 对公流水深度清洗与上下游信贷风控分析
+        ├── WORKFLOW.md              # 流水清洗风控方法论与审查 SOP
         └── scripts/
-            ├── grid_and_start.md    # pane 网格 + agent 启动命令速查（带真实示例）
-            └── sample_prompts.md    # 每个 pane agent 的任务 prompt 模板
+            └── extract_and_analyze_bank_pdf.py # 对账单自动配平/穿透/生成5工作表Excel底稿
 ```
 
 > 说明：各 Skill 的 `SKILL.md` 是给 AI Agent 读的“使用说明书”；`scripts/` 是给 Agent 调用/参考的实现（命令行通用化，不含任何绝对路径）。运行时请按 `docs/WORKFLOW.md` 的目录约定组织你的项目目录。
 
 ---
 
-## 三、五个 Skill 总览、分工与业务品种明确区隔
+## 三、六个 Skill 总览、分工与业务品种明确区隔
 
 
 ### 💡 授信业务品种明确区隔矩阵（务必按品种调用对应 Skill）
@@ -105,12 +114,14 @@ credit-financial-summary-skills/
 | **近三年财务数据简表生成**<br>*(银行51行底稿)* | • 将多年财报 JSON 汇总为银行 51 行人行口径数据简表<br>• 1:1 克隆或重建银行特定样式、千分位、'-'零值与变化率 | **`build-financial-summary-xlsx`** | 输出与行内既有模板完全同构的《近三年及近期财务数据简表.xlsx》 |
 | **多 Agent 并行 OCR 协作**<br>*(多年度并行处理)* | • 针对 3~4 个年度同时存在大体量扫描件审计报告场景<br>• 在 herdr 终端多路复用器中分派子 Agent 并行作业 | **`herdr-parallel-ocr-team`** | 多 Agent 并行加速提取与交叉校验，主 Agent 负责契约终检 |
 
+| **银行对公流水深度清洗**<br>*(上下游贸易真实性核验)* | • 针对企业连续对公银行对账单（PDF格式，6~12个月或1~3年）<br>• 审查重点：零容忍借贷平衡配平、非经营性融资流水剥离（借还贷/股东拆借/关联体外循环）、核定真实销售回笼、上下游交易对手 TOP25 画像、税费强度与员工用工真实性交叉印证 | **`analyze-bank-statements`**<br>*(全新核心 Skill)* | 输出完整的《银行流水授信审查底稿.xlsx》（含5大专业Sheet），直接作为销售收入与贸易背景核查底稿 |
 | Skill | 输入 | 输出 | 依赖 |
 | --- | --- | --- | --- |
 | `extract-financial-statements` | 审计报告/财务报表 PDF（文本层或扫描）+ 提取需求（年度、口径：期末/期初…） | 每份年报一个 JSON：`bs/is/cf` 全行项目 + `current/opening(prior)` 双栏 + 页码 + notes | Python 3.10+、pymupdf、rapidocr-onnxruntime（扫描件）；anydoc 可选 |
 | `build-financial-summary-xlsx` | 多年 JSON（年份对齐）+ 行内范例简表 xlsx 或 CSV（若存在） | 「近三年及近期财务数据简表.xlsx」（2023/2024/变化率/2025/变化率/近一期 六数据列 × 51 指标行） | openpyxl |
 | `write-credit-financial-analysis` | 简表数值/JSON + 《授信调查报告》体例样本（可选）+ 附注 OCR（可选） | 财务分析 docx（正文）+ 财务指标分析表.xlsx + 反幻觉核查报告 | python-docx、openpyxl |
 | `herdr-parallel-ocr-team` | 多份扫描 PDF（每份一个 agent pane） | 并行完成的 `_extract/auditYYYY.json` + 摘要 | herdr CLI（`HERDR_ENV=1` 环境） |
+| `analyze-bank-statements` | 对公银行明细对账单 PDF（单份或多份连续） | 银行流水授信审查分析总表.xlsx（5大Sheet：指标概览、下游客户TOP25、上游供应商TOP25、关联方穿透、全量明细库） | Python 3.10+、pymupdf、openpyxl、pandas |
 
 ---
 
